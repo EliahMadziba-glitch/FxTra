@@ -1,0 +1,4 @@
+{
+  "framework": "vite",
+  "rewrites": [{ "source": "/oauth/deriv/callback", "destination": "/index.html" }]
+}
