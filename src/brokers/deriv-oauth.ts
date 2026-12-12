@@ -28,9 +28,18 @@ export async function completeOAuth() {
   check(!query.has('error') && code,'Deriv sign-in was not completed.')
   const response = await fetch('/api/deriv/oauth/exchange', {
     method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
-    body:new URLSearchParams({code,client_id:attempt.clientId,code_verifier:attempt.verifier}),
+    headers:{'X-FxTra-OAuth':'1'},
+    body:new URLSearchParams({code,client_id:attempt.clientId,code_verifier:attempt.verifier,redirect_uri:redirectUri()}),
   })
-  check(response.ok,'Deriv token exchange failed. Check the registered redirect URL and try again.')
+  if (!response.ok) {
+    const error = (await response.json().catch(()=>null))?.error
+    const reason = error === 'invalid_client' ? 'Deriv rejected the OAuth app ID.' :
+      error === 'invalid_grant' ? 'Deriv rejected the authorization code. Start a fresh sign-in and confirm the exact redirect URL.' :
+      error === 'redirect' ? 'FxTra could not verify the redirect URL. Start sign-in from the main website.' :
+      error === 'invalid_scope' ? 'Enable the trade scope in your Deriv OAuth app.' :
+      `Token exchange failed (HTTP ${response.status}). Start a fresh sign-in.`
+    throw new Error(reason)
+  }
   const result = await response.json()
   check(typeof result.access_token === 'string' && result.access_token,'Missing Deriv access token.')
   return result.access_token as string
