@@ -64,10 +64,32 @@ export const CONTRACT_CATALOG = [
 
 export const CONTRACT_CODES = CONTRACT_CATALOG.map((c) => c.code);
 
-// Contract types this engine can settle on a tick basis (binary, fixed duration).
+// Binary contract types the paper bot can settle on a tick basis (fixed duration in ticks).
 export const SIMULATABLE = new Set([
-  'CALL', 'PUT', 'HIGHER', 'LOWER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER',
+  'CALL', 'PUT', 'CALLE', 'PUTE', 'HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH',
+  'EXPIRYRANGE', 'EXPIRYRANGEE', 'EXPIRYMISS', 'EXPIRYMISSE', 'RANGE', 'UPORDOWN',
+  'ASIAND', 'ASIANU', 'RUNHIGH', 'RUNLOW',
+  'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER',
 ]);
+
+export const DIGIT_CONTRACTS = new Set(['DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER']);
+export const BARRIER_PRICE_CONTRACTS = new Set(['HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH']);
+export const BAND_CONTRACTS = new Set(['EXPIRYRANGE', 'EXPIRYRANGEE', 'EXPIRYMISS', 'EXPIRYMISSE', 'RANGE', 'UPORDOWN']);
+
+// Catalog contract types with no paper-trading model. Reason shown in the UI.
+export const UNSUPPORTED_REASON = {
+  MULTUP: 'Multipliers have a continuous profit/loss that depends on the stop-out rule; no paper model yet.',
+  MULTDOWN: 'Multipliers have a continuous profit/loss that depends on the stop-out rule; no paper model yet.',
+  ACCU: 'Accumulators grow the stake per tick within a growth band; no paper model yet.',
+  RESETCALL: 'Reset contracts depend on a reset barrier crossed mid-contract; no paper model yet.',
+  RESETPUT: 'Reset contracts depend on a reset barrier crossed mid-contract; no paper model yet.',
+  TICKHIGH: 'Tick contracts pay on which tick is highest over the contract; no paper model yet.',
+  TICKLOW: 'Tick contracts pay on which tick is lowest over the contract; no paper model yet.',
+  TURBOSLONG: 'Turbos are leveraged knock-out contracts with a continuous P/L; no paper model yet.',
+  TURBOSSHORT: 'Turbos are leveraged knock-out contracts with a continuous P/L; no paper model yet.',
+  VANILLALONGCALL: 'Vanillas are option-priced; the premium needs an option pricing model, not included.',
+  VANILLALONGPUT: 'Vanillas are option-priced; the premium needs an option pricing model, not included.',
+};
 
 export function lastDigit(price, decimals = 2) {
   const scaled = Math.round(Math.abs(price) * 10 ** decimals);
@@ -77,7 +99,7 @@ export function lastDigit(price, decimals = 2) {
 // Fair win probability for a simulatable contract (random-walk / uniform digits).
 export function fairWinProb(type, barrier) {
   switch (type) {
-    case 'CALL': case 'PUT': case 'HIGHER': case 'LOWER':
+    case 'CALL': case 'PUT': case 'CALLE': case 'PUTE': case 'HIGHER': case 'LOWER':
     case 'DIGITEVEN': case 'DIGITODD':
       return 0.5;
     case 'DIGITMATCH': return 0.1;
@@ -96,17 +118,42 @@ export function assumedNetPayout(type, barrier, houseEdge = 0.025) {
 }
 
 // Break-even win rate for a given net payout: p* = 1 / (1 + payout).
+function needsDigit(type) {
+  return type === 'DIGITMATCH' || type === 'DIGITDIFF' || type === 'DIGITOVER' || type === 'DIGITUNDER';
+}
+
 export function breakEvenWinRate(netPayout) {
   return 1 / (1 + netPayout);
 }
 
-// Settle a simulatable contract given entry/exit prices and digit info.
-export function settle(type, { entry, exit, barrier }) {
+// Settle a binary contract. `path` holds every price from the tick after entry
+// up to and including the exit tick. `barrier` is a price (barrier contracts) or a digit (digit contracts).
+// `band` is {lo, hi} for range contracts.
+export function settle(type, { entry, exit, barrier, band, path = [exit] }) {
+  const touched = () => {
+    const up = barrier > entry;
+    return up ? path.some((p) => p >= barrier) : path.some((p) => p <= barrier);
+  };
+  const inside = (v) => band.lo < v && v < band.hi;
   switch (type) {
     case 'CALL': return exit > entry;
+    case 'CALLE': return exit >= entry;
     case 'PUT': return exit < entry;
+    case 'PUTE': return exit <= entry;
     case 'HIGHER': return exit > barrier;
     case 'LOWER': return exit < barrier;
+    case 'ONETOUCH': return touched();
+    case 'NOTOUCH': return !touched();
+    case 'EXPIRYRANGE': return inside(exit);
+    case 'EXPIRYRANGEE': return band.lo <= exit && exit <= band.hi;
+    case 'EXPIRYMISS': return !inside(exit);
+    case 'EXPIRYMISSE': return exit <= band.lo || exit >= band.hi;
+    case 'RANGE': return path.every(inside);
+    case 'UPORDOWN': return path.some((p) => !inside(p));
+    case 'ASIAND': return exit < path.reduce((a, b) => a + b, 0) / path.length;
+    case 'ASIANU': return exit > path.reduce((a, b) => a + b, 0) / path.length;
+    case 'RUNHIGH': return path.every((p) => p > entry);
+    case 'RUNLOW': return path.every((p) => p < entry);
     case 'DIGITEVEN': return lastDigit(exit) % 2 === 0;
     case 'DIGITODD': return lastDigit(exit) % 2 === 1;
     case 'DIGITMATCH': return lastDigit(exit) === barrier;
@@ -237,7 +284,18 @@ export class PaperBot {
       takeProfit: cfg.takeProfit ?? Infinity, // session profit target
       maxTrades: cfg.maxTrades ?? Infinity,
       startBalance: cfg.startBalance ?? 1000,
+      // Contract selection. Empty = the strategy's own contract (Rise/Fall or digit as signalled).
+      contract: cfg.contract || null,
+      barrierOffset: cfg.barrierOffset ?? 0.5,   // price distance for barrier and range contracts
+      digitBarrier: cfg.digitBarrier ?? 4,       // digit for over/under/match/differ when the strategy has none
+      nonDigitalPayout: cfg.nonDigitalPayout ?? 0.85, // ASSUMED net payout for contracts without a fair-odds model
     };
+    if (this.cfg.contract && UNSUPPORTED_REASON[this.cfg.contract]) {
+      throw new Error(`${this.cfg.contract} cannot run in the paper bot: ${UNSUPPORTED_REASON[this.cfg.contract]}`);
+    }
+    if (this.cfg.contract && !SIMULATABLE.has(this.cfg.contract)) {
+      throw new Error(`Unknown contract ${this.cfg.contract}`);
+    }
     this.strat = strat;
     this.prices = [];
     this.epochs = [];
@@ -259,6 +317,39 @@ export class PaperBot {
     }
   }
 
+  // Net payout used for a settled trade. Contracts with a fair-odds model use the assumed house edge;
+  // the others use cfg.nonDigitalPayout, which is an assumption, not a Deriv quote.
+  payoutFor(type, barrier) {
+    // Only digit and plain rise/fall contracts have a fair-odds model in this file.
+    const modelled = DIGIT_CONTRACTS.has(type) || type === 'CALL' || type === 'PUT' || type === 'CALLE' || type === 'PUTE';
+    if (!modelled) return this.cfg.nonDigitalPayout;
+    return assumedNetPayout(type, barrier, this.cfg.houseEdge);
+  }
+
+  // Turns a strategy signal into the contract to buy. Returns null when the signal can't be traded
+  // with the chosen contract (e.g. a digit strategy with a rise/fall contract).
+  resolveTrade(sig, entry) {
+    const c = this.cfg.contract;
+    if (!c) return { type: sig.type, barrier: sig.barrier };
+    const digitalSignal = String(sig.type).startsWith('DIGIT');
+    if (digitalSignal) {
+      if (!DIGIT_CONTRACTS.has(c)) return null;
+      return { type: c, barrier: needsDigit(c) ? (sig.barrier ?? this.cfg.digitBarrier) : undefined };
+    }
+    const up = sig.type === 'CALL';
+    const off = this.cfg.barrierOffset;
+    if (DIGIT_CONTRACTS.has(c)) return { type: up ? 'DIGITOVER' : 'DIGITUNDER', barrier: this.cfg.digitBarrier };
+    if (c === 'CALL' || c === 'PUT' || c === 'CALLE' || c === 'PUTE') {
+      return { type: (up ? 'CALL' : 'PUT') + (c.endsWith('E') ? 'E' : '') };
+    }
+    if (c === 'HIGHER' || c === 'LOWER') return { type: up ? 'HIGHER' : 'LOWER', barrier: entry + (up ? off : -off) };
+    if (c === 'ONETOUCH' || c === 'NOTOUCH') return { type: c, barrier: entry + (up ? off : -off) };
+    if (BAND_CONTRACTS.has(c)) return { type: c, band: { lo: entry - off, hi: entry + off } };
+    if (c === 'ASIAND' || c === 'ASIANU') return { type: up ? 'ASIANU' : 'ASIAND' };
+    if (c === 'RUNHIGH' || c === 'RUNLOW') return { type: up ? 'RUNHIGH' : 'RUNLOW' };
+    return null;
+  }
+
   // Feed one tick. Returns an array of events: {kind:'open'|'settle'|'stop', ...}
   onTick(price, epoch = null) {
     const events = [];
@@ -269,8 +360,9 @@ export class PaperBot {
     if (this.open && i >= this.open.exitIndex) {
       const t = this.open;
       const exit = price;
-      const won = settle(t.type, { entry: t.entry, exit, barrier: t.barrier });
-      const pnl = won ? t.stake * assumedNetPayout(t.type, t.barrier, this.cfg.houseEdge) : -t.stake;
+      const path = this.prices.slice(t.entryIndex + 1, i + 1);
+      const won = settle(t.type, { entry: t.entry, exit, barrier: t.barrier, band: t.band, path });
+      const pnl = won ? t.stake * this.payoutFor(t.type, t.barrier) : -t.stake;
       Object.assign(t, { exit, exitIndex: i, won, pnl, exitEpoch: epoch });
       this.pnl += pnl;
       this.trades.push(t);
@@ -293,10 +385,13 @@ export class PaperBot {
 
     const sig = this.strat.signal(this.prices, this.cfg.params);
     if (!sig) return events;
-    const duration = this.strat.digital ? 1 : this.cfg.duration;
+    const resolved = this.resolveTrade(sig, price);
+    if (!resolved) return events;
+    const duration = this.strat.digital || DIGIT_CONTRACTS.has(this.cfg.contract) ? 1 : this.cfg.duration;
     const trade = {
-      type: sig.type,
-      barrier: sig.barrier,
+      type: resolved.type,
+      barrier: resolved.barrier,
+      band: resolved.band,
       stake: Math.min(this.stake, Math.max(0, this.balance)),
       entry: price,
       entryIndex: i,

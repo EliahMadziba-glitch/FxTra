@@ -112,3 +112,70 @@ test('every strategy has defaults inside its parameter grid', () => {
   }
   assert.ok(CONTRACT_CATALOG.length === CONTRACT_CODES.length);
 });
+
+// ---- automatic (paper) support for every contract type ----------------------
+import { UNSUPPORTED_REASON, SIMULATABLE as SIM } from '../src/engine.js';
+
+test('every catalog contract is either paper-simulatable or has a stated reason', () => {
+  for (const code of CONTRACT_CODES) {
+    const ok = SIM.has(code), why = UNSUPPORTED_REASON[code];
+    assert.ok(ok !== Boolean(why), `${code}: exactly one of simulatable / unsupported-with-reason`);
+  }
+});
+
+test('range, touch and run settlement', () => {
+  const band = { lo: 9.5, hi: 10.5 };
+  assert.equal(settle('EXPIRYRANGE', { entry: 10, exit: 10.2, band, path: [10.2] }), true);
+  assert.equal(settle('EXPIRYMISS', { entry: 10, exit: 11, band, path: [11] }), true);
+  assert.equal(settle('RANGE', { entry: 10, exit: 10.1, band, path: [10.2, 10.6, 10.1] }), false, 'a tick left the band');
+  assert.equal(settle('UPORDOWN', { entry: 10, exit: 10.1, band, path: [10.2, 10.6, 10.1] }), true);
+  assert.equal(settle('ONETOUCH', { entry: 10, exit: 10.1, barrier: 10.5, path: [10.2, 10.55, 10.1] }), true);
+  assert.equal(settle('NOTOUCH', { entry: 10, exit: 10.1, barrier: 10.5, path: [10.2, 10.1] }), true);
+  assert.equal(settle('RUNHIGH', { entry: 10, exit: 10.3, path: [10.1, 10.2, 10.3] }), true);
+  assert.equal(settle('RUNHIGH', { entry: 10, exit: 10.3, path: [9.9, 10.2, 10.3] }), false);
+  assert.equal(settle('ASIANU', { entry: 10, exit: 10.4, path: [10, 10.1, 10.4] }), true);
+  assert.equal(settle('CALLE', { entry: 10, exit: 10, path: [10] }), true, 'tie pays on CALLE');
+  assert.equal(settle('CALL', { entry: 10, exit: 10, path: [10] }), false, 'tie loses on CALL');
+});
+
+test('PaperBot runs every supported contract automatically without errors', () => {
+  const prices = syntheticTicks(1500, { seed: 21 });
+  const contracts = [...SIM];
+  // Directional strategy (momentum) -> the contract family it may legitimately trade.
+  const allowed = {
+    CALL: ['CALL', 'PUT'], PUT: ['CALL', 'PUT'], CALLE: ['CALLE', 'PUTE'], PUTE: ['CALLE', 'PUTE'],
+    HIGHER: ['HIGHER', 'LOWER'], LOWER: ['HIGHER', 'LOWER'],
+    ASIAND: ['ASIAND', 'ASIANU'], ASIANU: ['ASIAND', 'ASIANU'],
+    RUNHIGH: ['RUNHIGH', 'RUNLOW'], RUNLOW: ['RUNHIGH', 'RUNLOW'],
+    DIGITOVER: ['DIGITOVER', 'DIGITUNDER'], DIGITUNDER: ['DIGITOVER', 'DIGITUNDER'],
+  };
+  for (const contract of contracts) {
+    if (contract.startsWith('DIGIT')) {
+      // Digit strategy (evenOddBias) -> the chosen digit contract only.
+      const r = backtest(prices, { strategy: 'evenOddBias', contract, baseStake: 1 });
+      assert.ok(r.trades.length > 0, `${contract} produced no trades`);
+      assert.ok(r.trades.every((t) => t.type === contract), contract);
+      continue;
+    }
+    const r = backtest(prices, { strategy: 'momentum', contract, params: { window: 5 }, duration: 3, baseStake: 1 });
+    assert.ok(r.trades.length > 0, `${contract} produced no trades`);
+    const ok = allowed[contract] || [contract];
+    assert.ok(r.trades.every((t) => ok.includes(t.type)), `${contract} traded ${[...new Set(r.trades.map((t) => t.type))]}`);
+  }
+});
+
+test('unsupported contracts are rejected with the reason', () => {
+  assert.throws(() => new PaperBot({ strategy: 'momentum', contract: 'ACCU' }), /cannot run in the paper bot/);
+  assert.throws(() => new PaperBot({ strategy: 'momentum', contract: 'NOPE' }), /Unknown contract/);
+});
+
+test('digit strategies cannot drive rise/fall contracts (no trade, no crash)', () => {
+  const r = backtest(syntheticTicks(400, { seed: 3 }), { strategy: 'evenOddBias', contract: 'CALL', baseStake: 1 });
+  assert.equal(r.trades.length, 0);
+});
+
+test('barrier and range contracts use the stated non-digital payout, not the rise/fall model', () => {
+  const r = backtest(syntheticTicks(800, { seed: 8 }), { strategy: 'momentum', contract: 'ONETOUCH', params: { window: 3 }, duration: 5, nonDigitalPayout: 0.7 });
+  const won = r.trades.find((t) => t.won);
+  if (won) assert.ok(Math.abs(won.pnl - won.stake * 0.7) < 1e-9);
+});

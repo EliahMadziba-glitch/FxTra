@@ -1,5 +1,5 @@
 import {
-  CONTRACT_CATALOG, STRATEGIES, MONEY_MANAGEMENT, PaperBot, backtest, walkForward,
+  CONTRACT_CATALOG, STRATEGIES, MONEY_MANAGEMENT, PaperBot, backtest, walkForward, SIMULATABLE, UNSUPPORTED_REASON,
   syntheticTicks, summarize, assumedNetPayout, breakEvenWinRate, fairWinProb,
 } from './engine.js';
 import { fetchActiveSymbols, fetchContractsFor, fetchTicks, subscribeTicks } from './deriv.js';
@@ -58,6 +58,14 @@ syncPreset('lab-strategy', 'lab-window', 'lab-duration');
 syncPreset('bot-strategy', 'bot-window', 'bot-duration');
 $('lab-mm').value = 'fixed';
 $('bot-mm').value = 'fixed';
+// Contract selector: "strategy default" plus every paper-simulatable contract. Unsupported ones are listed with their reason.
+{
+  const sel = $('bot-contract');
+  const label = (code) => (CONTRACT_CATALOG.find((c) => c.code === code)?.label || code);
+  sel.innerHTML = '<option value="">Strategy default</option>' +
+    [...SIMULATABLE].map((c) => `<option value="${c}">${esc(c)} · ${esc(label(c))}</option>`).join('') +
+    Object.keys(UNSUPPORTED_REASON).map((c) => `<option disabled title="${esc(UNSUPPORTED_REASON[c])}">${esc(c)} · not paper-tradable</option>`).join('');
+}
 
 // ----------------------------------------------------------------- markets
 async function loadFallbackCatalog() {
@@ -150,7 +158,7 @@ $('market-filter').addEventListener('change', renderSymbols);
 
 // ----------------------------------------------------------------- contract types
 // Contracts whose fair win probability this app can state without a live price.
-const FAIR_MODELLED = new Set(['CALL', 'PUT', 'HIGHER', 'LOWER', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF']);
+const FAIR_MODELLED = new Set(['CALL', 'PUT', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF']);
 
 function tunedLabel(code) {
   const strat = CONTRACT_STRATEGY[code];
@@ -317,6 +325,7 @@ function botConfig() {
   return {
     symbol: $('bot-symbol').value.trim() || 'R_100',
     strategy: $('bot-strategy').value,
+    contract: $('bot-contract').value || null,
     params: { window: Number($('bot-window').value) },
     duration: Number($('bot-duration').value),
     baseStake: Math.max(0.01, Number($('bot-stake').value) || 1),
@@ -351,7 +360,13 @@ async function startBot() {
   stopBot(false);
   const cfg = botConfig();
   state.botCfg = cfg;
-  const bot = new PaperBot(cfg);
+  let bot;
+  try {
+    bot = new PaperBot(cfg);
+  } catch (err) {
+    $('bot-status').textContent = `Cannot start: ${err.message}`;
+    return;
+  }
   state.bot = bot;
   $('bot-log').innerHTML = '';
   $('bot-status').textContent = 'Loading recent ticks…';
