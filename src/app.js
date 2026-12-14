@@ -3,6 +3,7 @@ import {
   syntheticTicks, summarize, assumedNetPayout, breakEvenWinRate, fairWinProb,
 } from './engine.js';
 import { fetchActiveSymbols, fetchContractsFor, fetchTicks, subscribeTicks } from './deriv.js';
+import { STRATEGY_PRESETS, CONTRACT_STRATEGY } from './presets.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,17 +39,25 @@ const strategyNames = Object.keys(STRATEGIES);
 const mmNames = Object.keys(MONEY_MANAGEMENT);
 for (const id of ['lab-strategy', 'bot-strategy']) fillSelect($(id), strategyNames, (k) => STRATEGIES[k].label);
 for (const id of ['lab-mm', 'bot-mm']) fillSelect($(id), mmNames, (k) => MONEY_MANAGEMENT[k].label);
-$('lab-strategy').value = 'digitDiffersMostFrequent';
-$('bot-strategy').value = 'momentum';
-function syncWindow(strategyId, windowId) {
-  const s = STRATEGIES[$(strategyId).value];
+// Defaults: the strategy with the best validated (out-of-sample) EV in scripts/tune.mjs.
+// Its EV is still negative under the assumed house edge.
+$('lab-strategy').value = 'evenOddBias';
+$('bot-strategy').value = 'evenOddBias';
+// Window and duration follow the tuned presets (src/presets.js) when the strategy changes.
+function syncPreset(strategyId, windowId, durationId) {
+  const name = $(strategyId).value;
+  const s = STRATEGIES[name];
+  const preset = STRATEGY_PRESETS[name] || { window: s.defaults.window, duration: 1 };
   fillSelect($(windowId), s.params.window);
-  $(windowId).value = String(s.defaults.window);
+  $(windowId).value = String(preset.window);
+  $(durationId).value = String(preset.duration);
 }
-$('lab-strategy').addEventListener('change', () => syncWindow('lab-strategy', 'lab-window'));
-$('bot-strategy').addEventListener('change', () => syncWindow('bot-strategy', 'bot-window'));
-syncWindow('lab-strategy', 'lab-window');
-syncWindow('bot-strategy', 'bot-window');
+$('lab-strategy').addEventListener('change', () => syncPreset('lab-strategy', 'lab-window', 'lab-duration'));
+$('bot-strategy').addEventListener('change', () => syncPreset('bot-strategy', 'bot-window', 'bot-duration'));
+syncPreset('lab-strategy', 'lab-window', 'lab-duration');
+syncPreset('bot-strategy', 'bot-window', 'bot-duration');
+$('lab-mm').value = 'fixed';
+$('bot-mm').value = 'fixed';
 
 // ----------------------------------------------------------------- markets
 async function loadFallbackCatalog() {
@@ -143,6 +152,13 @@ $('market-filter').addEventListener('change', renderSymbols);
 // Contracts whose fair win probability this app can state without a live price.
 const FAIR_MODELLED = new Set(['CALL', 'PUT', 'HIGHER', 'LOWER', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF']);
 
+function tunedLabel(code) {
+  const strat = CONTRACT_STRATEGY[code];
+  if (!strat) return '<span class="muted">not simulated</span>';
+  const p = STRATEGY_PRESETS[strat];
+  return `<code>${esc(strat)}</code> w${p.window} d${p.duration}`;
+}
+
 function renderContracts() {
   const cat = $('category-filter');
   if (!cat.options.length) {
@@ -161,6 +177,7 @@ function renderContracts() {
     return `<tr>
       <td><code>${esc(c.code)}</code></td><td>${esc(c.label)}</td><td>${esc(c.category)}</td>
       <td>${c.needsBarrier ? 'yes' : '—'}</td><td>${pct(win)}</td><td>${net != null ? fmt(net, 3) : '—'}</td><td>${pct(be)}</td>
+      <td>${tunedLabel(c.code)}</td>
       <td>${avail}</td><td style="white-space:normal;min-width:260px">${esc(c.desc)}</td></tr>`;
   }).join('');
   $('contracts-status').textContent = `${rows.length} of ${CONTRACT_CATALOG.length} contract types · ${state.available ? `${state.available.size} available on ${state.selected}` : 'select a market to see availability'}`;

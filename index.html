@@ -54,7 +54,7 @@
         <span id="contracts-status" class="muted"></span>
       </div>
       <div class="table-wrap"><table id="contracts-table">
-        <thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Barrier</th><th>Fair win %</th><th>Assumed net payout</th><th>Break-even win %</th><th>Available</th><th>Description</th></tr></thead>
+        <thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Barrier</th><th>Fair win %</th><th>Assumed net payout</th><th>Break-even win %</th><th>Tuned setting</th><th>Available</th><th>Description</th></tr></thead>
         <tbody></tbody>
       </table></div>
       <p class="muted small">Fair win % and payouts are only shown where the outcome is simple to model (rise/fall, digits). Payouts assume a 2.5% house edge; real payouts come from the live <code>proposal</code> call.</p>
@@ -73,7 +73,7 @@
         <label>Ticks <select id="lab-count"><option>1000</option><option selected>2000</option><option>5000</option></select></label>
         <label>Strategy <select id="lab-strategy"></select></label>
         <label>Window <select id="lab-window"></select></label>
-        <label>Duration (ticks) <select id="lab-duration"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
+        <label>Duration (ticks) <select id="lab-duration"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
         <label>Stake <input id="lab-stake" type="number" value="1" min="0.01" step="0.01" /></label>
         <label>Money management <select id="lab-mm"></select></label>
         <label>Martingale factor <input id="lab-factor" type="number" value="2" min="1.1" step="0.1" /></label>
@@ -102,7 +102,7 @@
         <label>Market <input id="bot-symbol" value="R_100" /></label>
         <label>Strategy <select id="bot-strategy"></select></label>
         <label>Window <select id="bot-window"></select></label>
-        <label>Duration (ticks) <select id="bot-duration"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label>
+        <label>Duration (ticks) <select id="bot-duration"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label>
         <label>Stake <input id="bot-stake" type="number" value="1" min="0.01" step="0.01" /></label>
         <label>Money management <select id="bot-mm"></select></label>
         <label>Stop-loss <input id="bot-sl" type="number" value="20" min="0" step="1" /></label>

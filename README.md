@@ -15,6 +15,7 @@ A browser workbench for Deriv's public trading API, modelled on the Deriv Bot id
 ```bash
 DERIV_APP_ID=<your app id> npm start   # site + Deriv login on http://localhost:8080
 npm test                               # engine and OAuth tests (node:test, no dependencies)
+node scripts/tune.mjs                 # re-tune presets (src/presets.js, data/tuning-report.json)
 npm run extract                        # snapshot the full catalog to data/deriv-catalog.json (needs access to api.derivws.com)
 ```
 
@@ -51,3 +52,9 @@ The site talks directly to `wss://api.derivws.com/trading/v1/options/ws/public`,
 - Payouts are modelled as `(1 / fairWinProb) × (1 − houseEdge) − 1` with a 2.5% default edge. Replace them with the live `proposal` payout before relying on any figure.
 - Digit contracts use the last decimal digit of the quote at `pip` precision (2 decimals by default). Confirm the precision per market.
 - Tie handling: CALL/PUT lose on an equal exit price. Use CALLE/PUTE for the tie-pays variant.
+
+## Tuned settings
+
+`node scripts/tune.mjs` sweeps each strategy's window and duration on 20 tuning seeds of synthetic ticks, then checks the winner on 20 different validation seeds. The results go to `src/presets.js` (used as the Strategy lab and Paper bot defaults and shown per contract) and `data/tuning-report.json`.
+
+What the current run shows: every strategy and setting has a negative expected value on validation seeds, between about -2% and -3% per unit staked under the assumed 2.5% house edge. The default is the strategy with the best validated result (even/odd bias). Martingale is off by default. These are the least-losing settings the tuner found, not profitable ones. Re-run the tuner with your real payouts before relying on any number.

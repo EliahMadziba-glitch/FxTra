@@ -1,0 +1,505 @@
+{
+  "generatedAt": "2026-12-14T11:08:13.128Z",
+  "houseEdge": 0.025,
+  "ticksPerSeries": 5000,
+  "tuneSeeds": 20,
+  "validateSeeds": 20,
+  "strategies": {
+    "momentum": {
+      "label": "Momentum (trend follow)",
+      "chosen": {
+        "window": 2,
+        "duration": 10
+      },
+      "tune": {
+        "params": {
+          "window": 2
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.5031062124248497,
+        "evPerTrade": -0.01894288577154318,
+        "roi": -0.01894288577154318
+      },
+      "validate": {
+        "params": {
+          "window": 2
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.49569138276553104,
+        "evPerTrade": -0.03340180360721445,
+        "roi": -0.03340180360721445
+      },
+      "top5": [
+        {
+          "params": {
+            "window": 2
+          },
+          "duration": 10,
+          "trades": 9980,
+          "winRate": 0.5031062124248497,
+          "evPerTrade": -0.01894288577154318,
+          "roi": -0.01894288577154318
+        },
+        {
+          "params": {
+            "window": 20
+          },
+          "duration": 5,
+          "trades": 19900,
+          "winRate": 0.5028140703517588,
+          "evPerTrade": -0.019512562814070367,
+          "roi": -0.019512562814070367
+        },
+        {
+          "params": {
+            "window": 3
+          },
+          "duration": 5,
+          "trades": 19968,
+          "winRate": 0.502754407051282,
+          "evPerTrade": -0.0196289062499999,
+          "roi": -0.0196289062499999
+        },
+        {
+          "params": {
+            "window": 10
+          },
+          "duration": 10,
+          "trades": 9960,
+          "winRate": 0.5016064257028112,
+          "evPerTrade": -0.02186746987951803,
+          "roi": -0.02186746987951803
+        },
+        {
+          "params": {
+            "window": 20
+          },
+          "duration": 3,
+          "trades": 33179,
+          "winRate": 0.5012809307091836,
+          "evPerTrade": -0.022502185117091855,
+          "roi": -0.022502185117091855
+        }
+      ]
+    },
+    "reversion": {
+      "label": "Mean reversion",
+      "chosen": {
+        "window": 5,
+        "duration": 10
+      },
+      "tune": {
+        "params": {
+          "window": 5
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.5057114228456914,
+        "evPerTrade": -0.013862725450901768,
+        "roi": -0.013862725450901768
+      },
+      "validate": {
+        "params": {
+          "window": 5
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.49599198396793587,
+        "evPerTrade": -0.03281563126252508,
+        "roi": -0.03281563126252508
+      },
+      "top5": [
+        {
+          "params": {
+            "window": 5
+          },
+          "duration": 10,
+          "trades": 9980,
+          "winRate": 0.5057114228456914,
+          "evPerTrade": -0.013862725450901768,
+          "roi": -0.013862725450901768
+        },
+        {
+          "params": {
+            "window": 8
+          },
+          "duration": 10,
+          "trades": 9978,
+          "winRate": 0.5028061735818802,
+          "evPerTrade": -0.019527961515333873,
+          "roi": -0.019527961515333873
+        },
+        {
+          "params": {
+            "window": 3
+          },
+          "duration": 10,
+          "trades": 9980,
+          "winRate": 0.5024048096192385,
+          "evPerTrade": -0.02031062124248506,
+          "roi": -0.02031062124248506
+        },
+        {
+          "params": {
+            "window": 15
+          },
+          "duration": 10,
+          "trades": 9960,
+          "winRate": 0.5013052208835341,
+          "evPerTrade": -0.02245481927710844,
+          "roi": -0.02245481927710844
+        },
+        {
+          "params": {
+            "window": 3
+          },
+          "duration": 2,
+          "trades": 49906,
+          "winRate": 0.5011621849076263,
+          "evPerTrade": -0.022733739430128158,
+          "roi": -0.022733739430128158
+        }
+      ]
+    },
+    "digitDiffersMostFrequent": {
+      "label": "Digit differs (most frequent digit)",
+      "chosen": {
+        "window": 100,
+        "duration": 1
+      },
+      "tune": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 98000,
+        "winRate": 0.9004897959183673,
+        "evPerTrade": -0.02446938775510289,
+        "roi": -0.02446938775510289
+      },
+      "validate": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 98000,
+        "winRate": 0.9011530612244898,
+        "evPerTrade": -0.023750850340137273,
+        "roi": -0.023750850340137273
+      },
+      "top5": [
+        {
+          "params": {
+            "window": 100
+          },
+          "duration": 1,
+          "trades": 98000,
+          "winRate": 0.9004897959183673,
+          "evPerTrade": -0.02446938775510289,
+          "roi": -0.02446938775510289
+        },
+        {
+          "params": {
+            "window": 50
+          },
+          "duration": 1,
+          "trades": 99000,
+          "winRate": 0.900010101010101,
+          "evPerTrade": -0.024989057239058258,
+          "roi": -0.024989057239058258
+        },
+        {
+          "params": {
+            "window": 20
+          },
+          "duration": 1,
+          "trades": 99600,
+          "winRate": 0.9000100401606426,
+          "evPerTrade": -0.024989123159304707,
+          "roi": -0.024989123159304707
+        },
+        {
+          "params": {
+            "window": 10
+          },
+          "duration": 1,
+          "trades": 99800,
+          "winRate": 0.8996492985971943,
+          "evPerTrade": -0.025379926519706778,
+          "roi": -0.025379926519706778
+        },
+        {
+          "params": {
+            "window": 200
+          },
+          "duration": 1,
+          "trades": 96000,
+          "winRate": 0.89903125,
+          "evPerTrade": -0.026049479166667527,
+          "roi": -0.026049479166667527
+        }
+      ]
+    },
+    "digitMatchesLeastFrequent": {
+      "label": "Digit matches (least frequent digit)",
+      "chosen": {
+        "window": 20,
+        "duration": 1
+      },
+      "tune": {
+        "params": {
+          "window": 20
+        },
+        "duration": 1,
+        "trades": 99600,
+        "winRate": 0.10208835341365462,
+        "evPerTrade": -0.00463855421686747,
+        "roi": -0.00463855421686747
+      },
+      "validate": {
+        "params": {
+          "window": 20
+        },
+        "duration": 1,
+        "trades": 99600,
+        "winRate": 0.10011044176706828,
+        "evPerTrade": -0.023923192771084338,
+        "roi": -0.023923192771084338
+      },
+      "top5": [
+        {
+          "params": {
+            "window": 20
+          },
+          "duration": 1,
+          "trades": 99600,
+          "winRate": 0.10208835341365462,
+          "evPerTrade": -0.00463855421686747,
+          "roi": -0.00463855421686747
+        },
+        {
+          "params": {
+            "window": 10
+          },
+          "duration": 1,
+          "trades": 99800,
+          "winRate": 0.1006312625250501,
+          "evPerTrade": -0.018845190380761524,
+          "roi": -0.018845190380761524
+        },
+        {
+          "params": {
+            "window": 50
+          },
+          "duration": 1,
+          "trades": 99000,
+          "winRate": 0.09964646464646465,
+          "evPerTrade": -0.028446969696969696,
+          "roi": -0.028446969696969696
+        },
+        {
+          "params": {
+            "window": 100
+          },
+          "duration": 1,
+          "trades": 98000,
+          "winRate": 0.09926530612244898,
+          "evPerTrade": -0.03216326530612245,
+          "roi": -0.03216326530612245
+        },
+        {
+          "params": {
+            "window": 200
+          },
+          "duration": 1,
+          "trades": 96000,
+          "winRate": 0.09916666666666667,
+          "evPerTrade": -0.033125,
+          "roi": -0.033125
+        }
+      ]
+    },
+    "evenOddBias": {
+      "label": "Even/Odd bias (follow majority)",
+      "chosen": {
+        "window": 100,
+        "duration": 1
+      },
+      "tune": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 90193,
+        "winRate": 0.5017240805827503,
+        "evPerTrade": -0.02163804286363649,
+        "roi": -0.02163804286363649
+      },
+      "validate": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 90438,
+        "winRate": 0.5018244543222982,
+        "evPerTrade": -0.02144231407151836,
+        "roi": -0.02144231407151836
+      },
+      "top5": [
+        {
+          "params": {
+            "window": 100
+          },
+          "duration": 1,
+          "trades": 90193,
+          "winRate": 0.5017240805827503,
+          "evPerTrade": -0.02163804286363649,
+          "roi": -0.02163804286363649
+        },
+        {
+          "params": {
+            "window": 50
+          },
+          "duration": 1,
+          "trades": 88140,
+          "winRate": 0.5006920807805764,
+          "evPerTrade": -0.023650442477876062,
+          "roi": -0.023650442477876062
+        },
+        {
+          "params": {
+            "window": 10
+          },
+          "duration": 1,
+          "trades": 75535,
+          "winRate": 0.5005096974912292,
+          "evPerTrade": -0.024006089892102983,
+          "roi": -0.024006089892102983
+        },
+        {
+          "params": {
+            "window": 20
+          },
+          "duration": 1,
+          "trades": 82457,
+          "winRate": 0.4993269219108141,
+          "evPerTrade": -0.02631250227391238,
+          "roi": -0.02631250227391238
+        }
+      ]
+    }
+  },
+  "contracts": {
+    "CALL": {
+      "strategy": "momentum",
+      "chosen": {
+        "window": 2,
+        "duration": 10
+      },
+      "validate": {
+        "params": {
+          "window": 2
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.49569138276553104,
+        "evPerTrade": -0.03340180360721445,
+        "roi": -0.03340180360721445
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    },
+    "PUT": {
+      "strategy": "reversion",
+      "chosen": {
+        "window": 5,
+        "duration": 10
+      },
+      "validate": {
+        "params": {
+          "window": 5
+        },
+        "duration": 10,
+        "trades": 9980,
+        "winRate": 0.49599198396793587,
+        "evPerTrade": -0.03281563126252508,
+        "roi": -0.03281563126252508
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    },
+    "DIGITEVEN": {
+      "strategy": "evenOddBias",
+      "chosen": {
+        "window": 100,
+        "duration": 1
+      },
+      "validate": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 90438,
+        "winRate": 0.5018244543222982,
+        "evPerTrade": -0.02144231407151836,
+        "roi": -0.02144231407151836
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    },
+    "DIGITODD": {
+      "strategy": "evenOddBias",
+      "chosen": {
+        "window": 100,
+        "duration": 1
+      },
+      "validate": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 90438,
+        "winRate": 0.5018244543222982,
+        "evPerTrade": -0.02144231407151836,
+        "roi": -0.02144231407151836
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    },
+    "DIGITMATCH": {
+      "strategy": "digitMatchesLeastFrequent",
+      "chosen": {
+        "window": 20,
+        "duration": 1
+      },
+      "validate": {
+        "params": {
+          "window": 20
+        },
+        "duration": 1,
+        "trades": 99600,
+        "winRate": 0.10011044176706828,
+        "evPerTrade": -0.023923192771084338,
+        "roi": -0.023923192771084338
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    },
+    "DIGITDIFF": {
+      "strategy": "digitDiffersMostFrequent",
+      "chosen": {
+        "window": 100,
+        "duration": 1
+      },
+      "validate": {
+        "params": {
+          "window": 100
+        },
+        "duration": 1,
+        "trades": 98000,
+        "winRate": 0.9011530612244898,
+        "evPerTrade": -0.023750850340137273,
+        "roi": -0.023750850340137273
+      },
+      "note": "Contract is emitted by this strategy; EV is for the strategy as a whole."
+    }
+  },
+  "notSimulated": "Touch/No touch, in/out, accumulators, multipliers, turbos, vanillas, tick/run/reset and Asian contracts have no tick-level settlement model here, so no tuned setting is provided for them."
+}

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/engine.test.mjs tests/oauth.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/oauth.test.mjs tests/presets.test.mjs",
     "extract": "node scripts/extract-catalog.mjs"
   },
   "engines": {
