@@ -1,0 +1,114 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CONTRACT_CATALOG, CONTRACT_CODES, STRATEGIES, PaperBot, backtest, walkForward,
+  settle, lastDigit, fairWinProb, assumedNetPayout, breakEvenWinRate, syntheticTicks, summarize,
+} from '../src/engine.js';
+
+test('catalog covers every contract_type code from the Deriv enum exactly once', () => {
+  const expected = [
+    'ACCU', 'ASIAND', 'ASIANU', 'CALL', 'CALLE', 'DIGITDIFF', 'DIGITEVEN', 'DIGITMATCH', 'DIGITODD', 'DIGITOVER',
+    'DIGITUNDER', 'EXPIRYMISS', 'EXPIRYMISSE', 'EXPIRYRANGE', 'EXPIRYRANGEE', 'HIGHER', 'LOWER', 'MULTDOWN', 'MULTUP',
+    'NOTOUCH', 'ONETOUCH', 'PUT', 'PUTE', 'RANGE', 'RESETCALL', 'RESETPUT', 'RUNHIGH', 'RUNLOW', 'TICKHIGH', 'TICKLOW',
+    'TURBOSLONG', 'TURBOSSHORT', 'UPORDOWN', 'VANILLALONGCALL', 'VANILLALONGPUT',
+  ].sort();
+  assert.deepEqual([...CONTRACT_CODES].sort(), expected);
+  assert.equal(new Set(CONTRACT_CODES).size, CONTRACT_CODES.length);
+});
+
+test('settlement rules for rise/fall and digits', () => {
+  assert.equal(settle('CALL', { entry: 10, exit: 10.01 }), true);
+  assert.equal(settle('CALL', { entry: 10, exit: 10 }), false, 'tie loses for CALL');
+  assert.equal(settle('PUT', { entry: 10, exit: 9.99 }), true);
+  assert.equal(settle('HIGHER', { entry: 10, exit: 11, barrier: 10.5 }), true);
+  assert.equal(settle('LOWER', { entry: 10, exit: 11, barrier: 10.5 }), false);
+  assert.equal(lastDigit(123.47), 7);
+  assert.equal(settle('DIGITEVEN', { exit: 123.46 }), true);
+  assert.equal(settle('DIGITMATCH', { exit: 123.47, barrier: 7 }), true);
+  assert.equal(settle('DIGITDIFF', { exit: 123.47, barrier: 7 }), false);
+  assert.equal(settle('DIGITOVER', { exit: 123.47, barrier: 6 }), true);
+  assert.equal(settle('DIGITUNDER', { exit: 123.47, barrier: 6 }), false);
+});
+
+test('fair probabilities and break-even are consistent', () => {
+  assert.equal(fairWinProb('DIGITDIFF'), 0.9);
+  assert.equal(fairWinProb('DIGITOVER', 3), 0.6);
+  const net = assumedNetPayout('CALL', undefined, 0.025);
+  assert.ok(Math.abs(net - 0.95) < 1e-9);
+  // Expected value per unit stake at 50% fair odds with a 2.5% edge: 0.5*0.95 - 0.5*1 = -0.025
+  assert.ok(Math.abs((0.5 * net - 0.5) - (-0.025)) < 1e-9);
+  assert.ok(Math.abs(breakEvenWinRate(net) - 1 / 1.95) < 1e-9);
+});
+
+test('PaperBot opens, settles after duration, and applies fixed stake', () => {
+  const bot = new PaperBot({ strategy: 'momentum', params: { window: 1 }, duration: 2, baseStake: 1 });
+  const seq = [100, 101, 102, 103, 102, 101];
+  const kinds = [];
+  for (const p of seq) for (const e of bot.onTick(p)) kinds.push(e.kind);
+  assert.ok(kinds.includes('open'));
+  assert.ok(kinds.includes('settle'));
+  for (const t of bot.trades) {
+    assert.equal(t.exitIndex - t.entryIndex, 2);
+    assert.equal(t.stake, 1);
+  }
+});
+
+test('stop-loss halts trading', () => {
+  const prices = syntheticTicks(5000, { seed: 3 });
+  const r = backtest(prices, { strategy: 'reversion', params: { window: 2 }, duration: 1, baseStake: 1, stopLoss: 5 });
+  assert.equal(r.stoppedReason, 'stop-loss hit');
+  assert.ok(r.stats.netPnl <= -5);
+});
+
+test('martingale increases stake after a loss and resets after a win', () => {
+  const cfg = { strategy: 'reversion', params: { window: 1 }, duration: 1, baseStake: 1, moneyManagement: 'martingale', mmParams: { factor: 2, maxSteps: 3 } };
+  const r = backtest(syntheticTicks(2000, { seed: 9 }), cfg);
+  for (let i = 1; i < r.trades.length; i++) {
+    const prev = r.trades[i - 1];
+    const cur = r.trades[i];
+    if (prev.won) assert.equal(cur.stake, 1);
+    else assert.ok(cur.stake >= prev.stake - 1e-9 && cur.stake <= 8 + 1e-9);
+  }
+});
+
+test('walk-forward selects on train and reports on test without overlap', () => {
+  const prices = syntheticTicks(4000, { seed: 11 });
+  const wf = walkForward(prices, { strategy: 'momentum' }, { trainFrac: 0.7, grid: { window: [2, 5] } });
+  assert.equal(wf.trainTicks + wf.testTicks, prices.length);
+  assert.equal(wf.combosTested, 2 * 5);
+  assert.ok(wf.best.test.trades >= 0);
+  assert.ok(wf.ranking.length <= 15);
+});
+
+test('digit strategies only use duration 1 and emit digit contract types', () => {
+  const prices = syntheticTicks(600, { seed: 5 });
+  for (const name of ['digitDiffersMostFrequent', 'digitMatchesLeastFrequent', 'evenOddBias']) {
+    const r = backtest(prices, { strategy: name, baseStake: 1 });
+    assert.ok(r.trades.length > 0, name);
+    for (const t of r.trades) assert.equal(t.exitIndex - t.entryIndex, 1);
+    assert.ok(r.trades.every((t) => t.type.startsWith('DIGIT')));
+  }
+});
+
+test('synthetic generator is deterministic for a seed', () => {
+  assert.deepEqual(syntheticTicks(50, { seed: 1 }), syntheticTicks(50, { seed: 1 }));
+  assert.notDeepEqual(syntheticTicks(50, { seed: 1 }), syntheticTicks(50, { seed: 2 }));
+});
+
+test('summarize computes drawdown and losing streak', () => {
+  const trades = [
+    { won: false, pnl: -1, stake: 1 }, { won: false, pnl: -1, stake: 1 },
+    { won: true, pnl: 0.95, stake: 1 }, { won: false, pnl: -1, stake: 1 },
+  ];
+  const s = summarize(trades);
+  assert.equal(s.worstLoseStreak, 2);
+  assert.ok(Math.abs(s.maxDrawdown - 2.05) < 1e-9);
+  assert.equal(s.trades, 4);
+});
+
+test('every strategy has defaults inside its parameter grid', () => {
+  for (const [name, s] of Object.entries(STRATEGIES)) {
+    for (const [k, v] of Object.entries(s.defaults)) assert.ok(s.params[k].includes(v), `${name}.${k}`);
+  }
+  assert.ok(CONTRACT_CATALOG.length === CONTRACT_CODES.length);
+});

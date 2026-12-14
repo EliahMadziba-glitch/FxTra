@@ -1,0 +1,13 @@
+{
+  "name": "fxtra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deriv contract catalog, strategy lab and paper-trading bot. Paper trading and backtesting only.",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 0.0.0.0",
+    "test": "node --test tests/engine.test.mjs",
+    "extract": "node scripts/extract-catalog.mjs"
+  },
+  "engines": { "node": ">=22" }
+}
