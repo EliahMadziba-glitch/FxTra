@@ -23,10 +23,12 @@ const state = {
 };
 
 // ----------------------------------------------------------------- tabs
-document.querySelectorAll('.tab').forEach((btn) => btn.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
-  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${btn.dataset.tab}`));
-}));
+function activateTab(name) {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
+}
+document.querySelectorAll('.tab').forEach((btn) => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+$('session-pill').addEventListener('click', (e) => { e.preventDefault(); activateTab('account'); });
 
 // ----------------------------------------------------------------- selects
 function fillSelect(el, values, labelOf = (v) => v) {
@@ -397,6 +399,66 @@ $('bot-export').addEventListener('click', () => {
   URL.revokeObjectURL(a.href);
 });
 
+// ----------------------------------------------------------------- deriv account (OAuth)
+const api = async (path, opts = {}) => {
+  const res = await fetch(path, { credentials: 'same-origin', ...opts });
+  const body = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, body };
+};
+
+function setPill(text, cls) {
+  const pill = $('session-pill');
+  pill.textContent = text;
+  pill.className = `badge ${cls}`;
+}
+
+function renderLoggedOut(msg, configured) {
+  setPill('Not logged in', 'no');
+  $('account-msg').textContent = msg;
+  $('account-warning').textContent = '';
+  $('accounts-wrap').hidden = true;
+  $('account-actions').innerHTML = configured
+    ? '<a class="primary" style="padding:7px 14px;border-radius:6px;text-decoration:none" href="/auth/login">Log in with Deriv</a>'
+    : '';
+}
+
+async function refreshAccount() {
+  const session = await api('/api/session');
+  if (!session.ok) return renderLoggedOut('Could not check the session.', false);
+  if (!session.body.configured) {
+    return renderLoggedOut('Deriv login is not configured on this server. Set DERIV_APP_ID and restart (see README).', false);
+  }
+  if (!session.body.authenticated) {
+    return renderLoggedOut('You are not logged in. Log in with your Deriv account to view your accounts and balances.', true);
+  }
+  setPill('Deriv connected', 'yes');
+  $('account-msg').textContent = `Session valid until ${new Date(session.body.expiresAt).toLocaleString()}.`;
+  $('account-actions').innerHTML = '<button id="logout-btn">Log out</button>';
+  $('logout-btn').addEventListener('click', logout);
+  const acc = await api('/api/accounts');
+  if (!acc.ok) {
+    if (acc.body.reauth) return renderLoggedOut(acc.body.error, true);
+    $('account-warning').textContent = acc.body.error || 'Could not load accounts.';
+    return;
+  }
+  const rows = acc.body.accounts || [];
+  const real = rows.some((a) => a.account_type === 'real');
+  $('account-warning').textContent = real
+    ? 'This session is connected to a LIVE (real money) account. FxTra is read-only here: the paper bot does not place orders.'
+    : '';
+  $('accounts-table').querySelector('tbody').innerHTML = rows.map((a) => `
+    <tr><td><code>${esc(a.account_id)}</code></td>
+    <td>${a.account_type === 'real' ? '<span class="badge no">LIVE</span>' : '<span class="badge">demo</span>'}</td>
+    <td>${esc(a.currency)}</td><td>${esc(fmt(Number(a.balance)))}</td><td>${esc(a.group)}</td>
+    <td>${esc(a.status)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No options accounts found for this login.</td></tr>';
+  $('accounts-wrap').hidden = false;
+}
+
+async function logout() {
+  await api('/api/logout', { method: 'POST' });
+  refreshAccount();
+}
+
 // ----------------------------------------------------------------- boot
 (async function boot() {
   const ok = await loadFallbackCatalog();
@@ -404,4 +466,6 @@ $('bot-export').addEventListener('click', () => {
   else $('symbols-status').textContent = 'No snapshot found. Click "Load live markets".';
   renderContracts();
   $('only-available').checked = false;
+  if (location.hash === '#account') activateTab('account');
+  refreshAccount();
 })();

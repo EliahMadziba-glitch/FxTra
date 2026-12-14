@@ -9,11 +9,13 @@
 <body>
   <header class="topbar">
     <div class="brand">FxTra <span>Deriv bot workbench</span></div>
+    <a id="session-pill" class="badge" href="#account">Not logged in</a>
     <nav>
       <button class="tab active" data-tab="markets">Markets</button>
       <button class="tab" data-tab="contracts">Contract types</button>
       <button class="tab" data-tab="lab">Strategy lab</button>
       <button class="tab" data-tab="bot">Paper bot</button>
+      <button class="tab" data-tab="account">Account</button>
       <button class="tab" data-tab="research">Research</button>
     </nav>
   </header>
@@ -116,6 +118,21 @@
       </div>
       <div id="bot-stats" class="stats"></div>
       <div class="log" id="bot-log"></div>
+    </section>
+
+    <!-- ACCOUNT -->
+    <section id="tab-account" class="panel">
+      <div class="card" id="account-card">
+        <h3>Deriv account (OAuth 2.0)</h3>
+        <p id="account-msg" class="muted">Checking session…</p>
+        <div id="account-actions" class="toolbar"></div>
+        <div id="account-warning" class="note"></div>
+        <div class="table-wrap" id="accounts-wrap" hidden><table id="accounts-table">
+          <thead><tr><th>Account</th><th>Type</th><th>Currency</th><th>Balance</th><th>Group</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="muted small">Login uses Deriv's OAuth 2.0 Authorization Code flow with PKCE. The access token stays on the FxTra server and is never shown in the browser. It is read-only here: the app requests only the <code>trade</code> scope to list accounts and balances, and it places no orders. Deriv issues no refresh tokens, so sessions end when the token expires and you log in again.</p>
+      </div>
     </section>
 
     <!-- RESEARCH -->

@@ -13,20 +13,38 @@ A browser workbench for Deriv's public trading API, modelled on the Deriv Bot id
 ## Run
 
 ```bash
-npm start            # serves the site on http://localhost:8080
-npm test             # engine unit tests (node:test, no dependencies)
-npm run extract      # snapshot the full catalog to data/deriv-catalog.json (needs access to api.derivws.com)
+DERIV_APP_ID=<your app id> npm start   # site + Deriv login on http://localhost:8080
+npm test                               # engine and OAuth tests (node:test, no dependencies)
+npm run extract                        # snapshot the full catalog to data/deriv-catalog.json (needs access to api.derivws.com)
 ```
+
+## Connect a Deriv account (OAuth 2.0)
+
+1. In the Deriv developer dashboard, register an application. Choose the `trade` scope and add this redirect URI exactly, including the protocol, host, port and path:
+   `http://localhost:8080/auth/callback` (local), or your deployed `https://<host>/auth/callback`.
+2. Start the server with `DERIV_APP_ID` set to the application ID. If the redirect URI is not the default, also set `DERIV_REDIRECT_URI` to the registered value.
+3. Open the **Account** tab and click **Log in with Deriv**. You will be redirected to `auth.deriv.com`, then back to FxTra.
+
+How it works:
+
+- The server implements Authorization Code + PKCE (S256), with a random `state` checked once and a 10-minute login window.
+- The code is exchanged for a token on the server. The token is held in server memory. The browser gets only an `httpOnly`, `SameSite=Lax` session cookie (`Secure` over HTTPS).
+- Only the `trade` scope is requested, to list accounts and balances. `payment` (wallet transfers) is not requested.
+- Deriv issues no refresh tokens. When the token expires, or Deriv returns 401, log in again.
+- Sessions live in memory, so a server restart logs everyone out. Use a shared store before running more than one instance.
+- Real-money trading is not implemented. The paper bot places no orders, even on a connected live account.
 
 The site talks directly to `wss://api.derivws.com/trading/v1/options/ws/public`, which needs no token. If live data is unavailable, the Strategy lab can run on synthetic ticks, and the Markets tab loads `data/deriv-catalog.json` when it exists.
 
 ## Layout
 
 - `index.html`, `src/styles.css`, `src/app.js`: UI
+- `server.mjs`: static server and OAuth routes (`/auth/login`, `/auth/callback`, `/api/session`, `/api/accounts`, `/api/logout`)
+- `src/oauth.mjs`: OAuth 2.0 PKCE service (token exchange, sessions, accounts)
 - `src/engine.js`: contract catalog, settlement, strategies, money management, `PaperBot`, `backtest`, `walkForward`
 - `src/deriv.js`: public WebSocket client (`active_symbols`, `contracts_for`, `ticks_history`, `ticks`)
 - `scripts/extract-catalog.mjs`: catalog extractor
-- `tests/engine.test.mjs`: engine tests
+- `tests/engine.test.mjs`, `tests/oauth.test.mjs`: engine tests, and OAuth tests against a mock Deriv server that enforces PKCE
 
 ## Assumptions to replace with real data
 
