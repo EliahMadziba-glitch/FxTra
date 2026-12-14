@@ -55,6 +55,6 @@ The site talks directly to `wss://api.derivws.com/trading/v1/options/ws/public`,
 
 ## Tuned settings
 
-`node scripts/tune.mjs` sweeps each strategy's window and duration on 20 tuning seeds of synthetic ticks, then checks the winner on 20 different validation seeds. The results go to `src/presets.js` (used as the Strategy lab and Paper bot defaults and shown per contract) and `data/tuning-report.json`.
+`node scripts/tune.mjs` sweeps each schedule strategy's spacing (every N ticks), direction and duration on 20 tuning seeds of synthetic ticks, then checks the winner on 20 different validation seeds. The results go to `src/presets.js` (used as the Strategy lab and Paper bot defaults) and `data/tuning-report.json`.
 
-What the current run shows: every strategy and setting has a negative expected value on validation seeds, between about -2% and -3% per unit staked under the assumed 2.5% house edge. The default is the strategy with the best validated result (even/odd bias). Martingale is off by default. These are the least-losing settings the tuner found, not profitable ones. Re-run the tuner with your real payouts before relying on any number.
+What the current run shows: both schedules have a negative expected value on validation seeds under the assumed 2.5% house edge. The strategies use no indicators or price history, so the only thing the tuner can choose is when to enter and which way. These are the least-losing settings it found, not profitable ones. Re-run the tuner with your real payouts before relying on any number.

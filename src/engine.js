@@ -118,10 +118,6 @@ export function assumedNetPayout(type, barrier, houseEdge = 0.025) {
 }
 
 // Break-even win rate for a given net payout: p* = 1 / (1 + payout).
-function needsDigit(type) {
-  return type === 'DIGITMATCH' || type === 'DIGITDIFF' || type === 'DIGITOVER' || type === 'DIGITUNDER';
-}
-
 export function breakEvenWinRate(netPayout) {
   return 1 / (1 + netPayout);
 }
@@ -169,76 +165,31 @@ export function settle(type, { entry, exit, barrier, band, path = [exit] }) {
 // `prices` contains all ticks up to and including the current tick.
 // ---------------------------------------------------------------------------
 
+// Entry schedules. No indicators: the bot never reads price levels, moving averages, momentum,
+// or digit statistics. An entry happens on a fixed schedule and the direction comes only from the
+// schedule or the chosen side. Strategies emit a direction ('UP' or 'DOWN'); the chosen contract
+// (see resolveTrade) turns it into the actual contract.
 export const STRATEGIES = {
-  momentum: {
-    label: 'Momentum (trend follow)',
-    desc: 'If the price is higher than `window` ticks ago, bet Rise; otherwise bet Fall.',
-    params: { window: [2, 3, 5, 8, 10, 15, 20] },
-    defaults: { window: 5 },
-    minHistory: (p) => p.window + 1,
+  cadence: {
+    label: 'Fixed side on a schedule',
+    desc: 'Every `spacing` ticks, bet the chosen direction (Up or Down). The price path is ignored.',
+    params: { spacing: [1, 2, 3, 5, 10, 20], side: ['UP', 'DOWN'] },
+    defaults: { spacing: 10, side: 'UP' },
     signal(prices, p) {
       const i = prices.length - 1;
-      const d = prices[i] - prices[i - p.window];
-      if (d === 0) return null;
-      return { type: d > 0 ? 'CALL' : 'PUT' };
+      if (i % p.spacing !== 0) return null;
+      return { type: p.side };
     },
   },
-  reversion: {
-    label: 'Mean reversion',
-    desc: 'If the price rose over `window` ticks, bet Fall; if it fell, bet Rise.',
-    params: { window: [2, 3, 5, 8, 10, 15, 20] },
-    defaults: { window: 5 },
-    minHistory: (p) => p.window + 1,
+  alternate: {
+    label: 'Alternate sides on a schedule',
+    desc: 'Every `spacing` ticks, bet Up, then Down, then Up again. The price path is ignored.',
+    params: { spacing: [1, 2, 3, 5, 10, 20] },
+    defaults: { spacing: 10 },
     signal(prices, p) {
       const i = prices.length - 1;
-      const d = prices[i] - prices[i - p.window];
-      if (d === 0) return null;
-      return { type: d > 0 ? 'PUT' : 'CALL' };
-    },
-  },
-  digitDiffersMostFrequent: {
-    label: 'Digit differs (most frequent digit)',
-    desc: 'Over the last `window` ticks, bet that the most frequent last digit will NOT appear next.',
-    digital: true,
-    params: { window: [10, 20, 50, 100, 200] },
-    defaults: { window: 50 },
-    minHistory: (p) => p.window,
-    signal(prices, p) {
-      const counts = new Array(10).fill(0);
-      for (let k = prices.length - p.window; k < prices.length; k++) counts[lastDigit(prices[k])]++;
-      let best = 0;
-      for (let d = 1; d < 10; d++) if (counts[d] > counts[best]) best = d;
-      return { type: 'DIGITDIFF', barrier: best };
-    },
-  },
-  digitMatchesLeastFrequent: {
-    label: 'Digit matches (least frequent digit)',
-    desc: 'Over the last `window` ticks, bet that the least frequent last digit WILL appear next.',
-    digital: true,
-    params: { window: [10, 20, 50, 100, 200] },
-    defaults: { window: 50 },
-    minHistory: (p) => p.window,
-    signal(prices, p) {
-      const counts = new Array(10).fill(0);
-      for (let k = prices.length - p.window; k < prices.length; k++) counts[lastDigit(prices[k])]++;
-      let best = 0;
-      for (let d = 1; d < 10; d++) if (counts[d] < counts[best]) best = d;
-      return { type: 'DIGITMATCH', barrier: best };
-    },
-  },
-  evenOddBias: {
-    label: 'Even/Odd bias (follow majority)',
-    desc: 'Over the last `window` ticks, bet on the parity that appeared more often.',
-    digital: true,
-    params: { window: [10, 20, 50, 100] },
-    defaults: { window: 20 },
-    minHistory: (p) => p.window,
-    signal(prices, p) {
-      let even = 0;
-      for (let k = prices.length - p.window; k < prices.length; k++) if (lastDigit(prices[k]) % 2 === 0) even++;
-      const odd = p.window - even;
-      if (even === odd) return null;
-      return { type: even > odd ? 'DIGITEVEN' : 'DIGITODD' };
+      if (i % p.spacing !== 0) return null;
+      return { type: (i / p.spacing) % 2 === 0 ? 'UP' : 'DOWN' };
     },
   },
 };
@@ -309,7 +260,7 @@ export class PaperBot {
 
   get balance() { return this.cfg.startBalance + this.pnl; }
 
-  // Load historical prices without trading, so indicators have warm-up data.
+  // Load historical prices without trading (warm-up only; strategies do not use it for indicators).
   prime(prices, epochs = null) {
     for (let i = 0; i < prices.length; i++) {
       this.prices.push(prices[i]);
@@ -326,19 +277,12 @@ export class PaperBot {
     return assumedNetPayout(type, barrier, this.cfg.houseEdge);
   }
 
-  // Turns a strategy signal into the contract to buy. Returns null when the signal can't be traded
-  // with the chosen contract (e.g. a digit strategy with a rise/fall contract).
+  // Turns a strategy direction ('UP'|'DOWN') into a contract to buy. With no contract chosen, Up = Rise, Down = Fall.
   resolveTrade(sig, entry) {
-    const c = this.cfg.contract;
-    if (!c) return { type: sig.type, barrier: sig.barrier };
-    const digitalSignal = String(sig.type).startsWith('DIGIT');
-    if (digitalSignal) {
-      if (!DIGIT_CONTRACTS.has(c)) return null;
-      return { type: c, barrier: needsDigit(c) ? (sig.barrier ?? this.cfg.digitBarrier) : undefined };
-    }
-    const up = sig.type === 'CALL';
+    const up = sig.type === 'UP';
+    const c = this.cfg.contract || (up ? 'CALL' : 'PUT');
     const off = this.cfg.barrierOffset;
-    if (DIGIT_CONTRACTS.has(c)) return { type: up ? 'DIGITOVER' : 'DIGITUNDER', barrier: this.cfg.digitBarrier };
+    const digit = this.cfg.digitBarrier;
     if (c === 'CALL' || c === 'PUT' || c === 'CALLE' || c === 'PUTE') {
       return { type: (up ? 'CALL' : 'PUT') + (c.endsWith('E') ? 'E' : '') };
     }
@@ -347,6 +291,9 @@ export class PaperBot {
     if (BAND_CONTRACTS.has(c)) return { type: c, band: { lo: entry - off, hi: entry + off } };
     if (c === 'ASIAND' || c === 'ASIANU') return { type: up ? 'ASIANU' : 'ASIAND' };
     if (c === 'RUNHIGH' || c === 'RUNLOW') return { type: up ? 'RUNHIGH' : 'RUNLOW' };
+    if (c === 'DIGITEVEN' || c === 'DIGITODD') return { type: up ? 'DIGITEVEN' : 'DIGITODD' };
+    if (c === 'DIGITOVER' || c === 'DIGITUNDER') return { type: up ? 'DIGITOVER' : 'DIGITUNDER', barrier: digit };
+    if (c === 'DIGITMATCH' || c === 'DIGITDIFF') return { type: up ? 'DIGITMATCH' : 'DIGITDIFF', barrier: digit };
     return null;
   }
 
@@ -376,7 +323,6 @@ export class PaperBot {
     }
 
     if (this.stopped || this.open) return events;
-    if (i + 1 < this.strat.minHistory(this.cfg.params)) return events;
     if (this.trades.length >= this.cfg.maxTrades) {
       this.stopped = 'max trades reached';
       events.push({ kind: 'stop', reason: this.stopped });
@@ -387,7 +333,7 @@ export class PaperBot {
     if (!sig) return events;
     const resolved = this.resolveTrade(sig, price);
     if (!resolved) return events;
-    const duration = this.strat.digital || DIGIT_CONTRACTS.has(this.cfg.contract) ? 1 : this.cfg.duration;
+    const duration = DIGIT_CONTRACTS.has(resolved.type) ? 1 : this.cfg.duration;
     const trade = {
       type: resolved.type,
       barrier: resolved.barrier,
@@ -469,7 +415,7 @@ export function walkForward(prices, cfg, { trainFrac = 0.7, grid = null, minTrad
   const test = prices.slice(cut);
   const strat = STRATEGIES[cfg.strategy];
   const combos = gridCombos(strat.params, grid);
-  const durations = strat.digital ? [1] : [1, 2, 3, 5, 10];
+  const durations = [1, 2, 3, 5, 10];
   const rows = [];
   for (const params of combos) {
     for (const duration of durations) {
@@ -491,7 +437,7 @@ export function walkForward(prices, cfg, { trainFrac = 0.7, grid = null, minTrad
   };
 }
 
-function gridCombos(paramSpec, override) {
+export function gridCombos(paramSpec, override) {
   const keys = Object.keys(paramSpec);
   let combos = [{}];
   for (const k of keys) {

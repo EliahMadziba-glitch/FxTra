@@ -3,7 +3,7 @@ import {
   syntheticTicks, summarize, assumedNetPayout, breakEvenWinRate, fairWinProb,
 } from './engine.js';
 import { fetchActiveSymbols, fetchContractsFor, fetchTicks, subscribeTicks } from './deriv.js';
-import { STRATEGY_PRESETS, CONTRACT_STRATEGY } from './presets.js';
+import { STRATEGY_PRESETS } from './presets.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,23 +39,25 @@ const strategyNames = Object.keys(STRATEGIES);
 const mmNames = Object.keys(MONEY_MANAGEMENT);
 for (const id of ['lab-strategy', 'bot-strategy']) fillSelect($(id), strategyNames, (k) => STRATEGIES[k].label);
 for (const id of ['lab-mm', 'bot-mm']) fillSelect($(id), mmNames, (k) => MONEY_MANAGEMENT[k].label);
-// Defaults: the strategy with the best validated (out-of-sample) EV in scripts/tune.mjs.
-// Its EV is still negative under the assumed house edge.
-$('lab-strategy').value = 'evenOddBias';
-$('bot-strategy').value = 'evenOddBias';
-// Window and duration follow the tuned presets (src/presets.js) when the strategy changes.
-function syncPreset(strategyId, windowId, durationId) {
+// Defaults: the fixed-side schedule. No indicators; its EV is negative under the assumed house edge.
+$('lab-strategy').value = 'cadence';
+$('bot-strategy').value = 'cadence';
+// Direction choices for the fixed-side schedule (ignored by the alternating schedule).
+for (const id of ['lab-side', 'bot-side']) fillSelect($(id), ['UP', 'DOWN'], (k) => (k === 'UP' ? 'Up (Rise / Higher / Even)' : 'Down (Fall / Lower / Odd)'));
+// Spacing and duration follow the tuned presets (src/presets.js) when the strategy changes.
+function syncPreset(strategyId, spacingId, durationId, sideId) {
   const name = $(strategyId).value;
   const s = STRATEGIES[name];
-  const preset = STRATEGY_PRESETS[name] || { window: s.defaults.window, duration: 1 };
-  fillSelect($(windowId), s.params.window);
-  $(windowId).value = String(preset.window);
+  const preset = STRATEGY_PRESETS[name] || { ...s.defaults, duration: 1 };
+  fillSelect($(spacingId), s.params.spacing);
+  $(spacingId).value = String(preset.spacing);
   $(durationId).value = String(preset.duration);
+  if (sideId && preset.side) $(sideId).value = preset.side;
 }
-$('lab-strategy').addEventListener('change', () => syncPreset('lab-strategy', 'lab-window', 'lab-duration'));
-$('bot-strategy').addEventListener('change', () => syncPreset('bot-strategy', 'bot-window', 'bot-duration'));
-syncPreset('lab-strategy', 'lab-window', 'lab-duration');
-syncPreset('bot-strategy', 'bot-window', 'bot-duration');
+$('lab-strategy').addEventListener('change', () => syncPreset('lab-strategy', 'lab-spacing', 'lab-duration', 'lab-side'));
+$('bot-strategy').addEventListener('change', () => syncPreset('bot-strategy', 'bot-spacing', 'bot-duration', 'bot-side'));
+syncPreset('lab-strategy', 'lab-spacing', 'lab-duration', 'lab-side');
+syncPreset('bot-strategy', 'bot-spacing', 'bot-duration', 'bot-side');
 $('lab-mm').value = 'fixed';
 $('bot-mm').value = 'fixed';
 // Contract selector: "strategy default" plus every paper-simulatable contract. Unsupported ones are listed with their reason.
@@ -161,10 +163,9 @@ $('market-filter').addEventListener('change', renderSymbols);
 const FAIR_MODELLED = new Set(['CALL', 'PUT', 'DIGITEVEN', 'DIGITODD', 'DIGITMATCH', 'DIGITDIFF']);
 
 function tunedLabel(code) {
-  const strat = CONTRACT_STRATEGY[code];
-  if (!strat) return '<span class="muted">not simulated</span>';
-  const p = STRATEGY_PRESETS[strat];
-  return `<code>${esc(strat)}</code> w${p.window} d${p.duration}`;
+  if (!SIMULATABLE.has(code)) return '<span class="muted">not simulated</span>';
+  const p = STRATEGY_PRESETS.cadence;
+  return `<code>cadence</code> every ${p.spacing} ticks, ${esc(p.side)}, d${p.duration}`;
 }
 
 function renderContracts() {
@@ -238,7 +239,7 @@ function renderStats(el, s, extra = []) {
 function labConfig() {
   return {
     strategy: $('lab-strategy').value,
-    params: { window: Number($('lab-window').value) },
+    params: { spacing: Number($('lab-spacing').value), side: $('lab-side').value },
     duration: Number($('lab-duration').value),
     baseStake: Math.max(0.01, Number($('lab-stake').value) || 1),
     moneyManagement: $('lab-mm').value,
@@ -298,7 +299,7 @@ $('lab-wf').addEventListener('click', async () => {
         : 'Negative on unseen data: the "best" training setting did not generalize.';
     $('lab-wf-out').innerHTML = `<div class="card" style="margin-bottom:14px">
       <h3>Walk-forward result · ${esc(label)}</h3>
-      <p>Tested ${wf.combosTested} settings on ${wf.trainTicks} training ticks. Best training setting: window <b>${b.params.window ?? '—'}</b>, duration <b>${b.duration}</b> ticks.</p>
+      <p>Tested ${wf.combosTested} settings on ${wf.trainTicks} training ticks. Best training setting: every <b>${b.params.spacing ?? '—'}</b> ticks, side <b>${esc(b.params.side ?? '—')}</b>, duration <b>${b.duration}</b> ticks.</p>
       <div class="stats">
         ${statCard('Train EV/trade', money(b.train.evPerTrade), b.train.evPerTrade >= 0 ? 'good' : 'bad')}
         ${statCard('Train win rate', pct(b.train.winRate))}
@@ -309,8 +310,8 @@ $('lab-wf').addEventListener('click', async () => {
       </div>
       <p class="${b.test.evPerTrade > 0 ? '' : 'note'}">${esc(verdict)}</p>
       <p class="muted small">Top training settings (ranked by train EV per trade):</p>
-      <div class="table-wrap" style="max-height:300px"><table><thead><tr><th>Window</th><th>Duration</th><th>Train trades</th><th>Train win %</th><th>Train EV</th></tr></thead><tbody>
-      ${wf.ranking.map((r) => `<tr><td>${r.params.window ?? '—'}</td><td>${r.duration}</td><td>${r.train.trades}</td><td>${pct(r.train.winRate)}</td><td>${money(r.train.evPerTrade)}</td></tr>`).join('')}
+      <div class="table-wrap" style="max-height:300px"><table><thead><tr><th>Spacing</th><th>Side</th><th>Duration</th><th>Train trades</th><th>Train win %</th><th>Train EV</th></tr></thead><tbody>
+      ${wf.ranking.map((r) => `<tr><td>${r.params.spacing ?? '—'}</td><td>${esc(r.params.side ?? '—')}</td><td>${r.duration}</td><td>${r.train.trades}</td><td>${pct(r.train.winRate)}</td><td>${money(r.train.evPerTrade)}</td></tr>`).join('')}
       </tbody></table></div></div>`;
     $('lab-status').textContent = 'Walk-forward complete.';
   } catch (err) {
@@ -326,7 +327,7 @@ function botConfig() {
     symbol: $('bot-symbol').value.trim() || 'R_100',
     strategy: $('bot-strategy').value,
     contract: $('bot-contract').value || null,
-    params: { window: Number($('bot-window').value) },
+    params: { spacing: Number($('bot-spacing').value), side: $('bot-side').value },
     duration: Number($('bot-duration').value),
     baseStake: Math.max(0.01, Number($('bot-stake').value) || 1),
     moneyManagement: $('bot-mm').value,
@@ -377,7 +378,7 @@ async function startBot() {
     logLine('stop', `Could not load history (${err.message}); starting from live ticks only.`);
   }
   $('bot-start').disabled = true;
-  logLine('open', `Paper bot started on ${cfg.symbol}: ${STRATEGIES[cfg.strategy].label}, window ${cfg.params.window}, duration ${cfg.duration}, stake ${cfg.baseStake}.`);
+  logLine('open', `Paper bot started on ${cfg.symbol}: ${STRATEGIES[cfg.strategy].label}, every ${cfg.params.spacing} ticks, side ${cfg.params.side ?? '—'}, duration ${cfg.duration}, stake ${cfg.baseStake}.`);
   state.sub = subscribeTicks(cfg.symbol, ({ quote, epoch }) => {
     if (state.bot !== bot) return;
     const events = bot.onTick(quote, epoch);
